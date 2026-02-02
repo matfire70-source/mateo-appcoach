@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Matéo App'Coach – Planning Musculation</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+:root{
+  --bg:#0f1115;
+  --card:#1a1d24;
+  --text:#eaeaea;
+  --accent:#22c55e;
+  --done:#14532d;
+  --border:#2a2f3a;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;padding:20px;
+  font-family:Segoe UI,sans-serif;
+  background:var(--bg);color:var(--text)
+}
+h1{text-align:center;margin-bottom:5px}
+.week{text-align:center;opacity:.7;margin-bottom:20px}
+select,textarea,button{
+  width:100%;border-radius:8px;
+  padding:10px;background:var(--card);
+  border:1px solid var(--border);
+  color:var(--text)
+}
+button{
+  background:var(--accent);color:#000;
+  font-weight:700;border:none;margin-top:8px
+}
+.day{
+  background:var(--card);
+  border-radius:14px;
+  padding:15px;margin-bottom:12px;
+  border:1px solid var(--border)
+}
+.day.done{
+  background:linear-gradient(135deg,var(--done),#166534)
+}
+textarea{min-height:80px}
+.footer{margin-top:25px}
+</style>
+</head>
+
+<body>
+
+<h1>🏋️ Matéo App'Coach</h1>
+<div class="week" id="weekLabel"></div>
+
+<select id="role" onchange="render()">
+  <option value="sportive">👟 Accès Sportive</option>
+  <option value="coach">🧠 Accès Coach</option>
+</select>
+
+<div id="planning"></div>
+
+<div class="footer">
+  <button onclick="exportPDF()">📄 Export PDF – Semaine</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc }
+from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+/* 🔐 CONFIG FIREBASE – TA CONFIG */
+const firebaseConfig = {
+  apiKey: "AIzaSyB_lVeyWv9ofdRaIgg9YWoHpCXqYr-g7Sk",
+  authDomain: "mateoappcoach.firebaseapp.com",
+  projectId: "mateoappcoach",
+  storageBucket: "mateoappcoach.firebasestorage.app",
+  messagingSenderId: "276176310565",
+  appId: "1:276176310565:web:4b4ae38bffa6a044ac4acc"
+};
+
+/* INIT FIREBASE */
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* CONFIG APP */
+const clientId = "marie-ottmann";
+const days = ["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+
+function getWeekKey(){
+  const d=new Date();
+  d.setHours(0,0,0,0);
+  d.setDate(d.getDate()+3-(d.getDay()+6)%7);
+  const w1=new Date(d.getFullYear(),0,4);
+  const w=1+Math.round(((d-w1)/86400000-3+(w1.getDay()+6)%7)/7);
+  return `${d.getFullYear()}-W${w}`;
+}
+
+let currentWeek=getWeekKey();
+document.getElementById("weekLabel").innerText =
+`Semaine ${currentWeek}`;
+
+async function loadData(){
+  const ref=doc(db,"clients",clientId,"weeks",currentWeek);
+  const snap=await getDoc(ref);
+  return snap.exists()?snap.data():{};
+}
+
+async function saveData(data){
+  const ref=doc(db,"clients",clientId,"weeks",currentWeek);
+  await setDoc(ref,data);
+}
+
+async function toggleDone(day){
+  const data=await loadData();
+  data[day].done=!data[day].done;
+  await saveData(data);
+  render();
+}
+
+async function updateText(day,value){
+  const data=await loadData();
+  data[day].text=value;
+  await saveData(data);
+}
+
+async function render(){
+  const role=document.getElementById("role").value;
+  const container=document.getElementById("planning");
+  const data=await loadData();
+  container.innerHTML="";
+
+  days.forEach(day=>{
+    if(!data[day])data[day]={text:"",done:false};
+    const div=document.createElement("div");
+    div.className="day"+(data[day].done?" done":"");
+
+    if(role==="coach"){
+      div.innerHTML=`
+        <h3>${day}</h3>
+        <textarea oninput="updateText('${day}',this.value)">
+${data[day].text}</textarea>`;
+    }else{
+      div.innerHTML=`
+        <h3>${day}</h3>
+        <p>${data[day].text||"Repos"}</p>
+        <button onclick="toggleDone('${day}')">
+          ${data[day].done?"✅ Séance terminée":"Terminer la séance"}
+        </button>`;
+    }
+    container.appendChild(div);
+  });
+}
+
+window.toggleDone=toggleDone;
+window.updateText=updateText;
+
+function exportPDF(){
+  const {jsPDF}=window.jspdf;
+  const pdf=new jsPDF();
+  let y=10;
+  pdf.text("Matéo App'Coach – Planning",10,y);y+=10;
+  pdf.text(`Semaine ${currentWeek}`,10,y);y+=10;
+  loadData().then(data=>{
+    days.forEach(d=>{
+      pdf.text(d,10,y);y+=6;
+      pdf.text(data[d]?.text||"Repos",14,y);y+=10;
+    });
+    pdf.save(`Mateo-AppCoach-${currentWeek}.pdf`);
+  });
+}
+window.exportPDF=exportPDF;
+
+render();
+</script>
+
+</body>
+</html>
